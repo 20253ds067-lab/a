@@ -18,7 +18,7 @@ public class SQLConnector {
         try {
             // 1. Localizar mis conjuntos de Wallet
             ClassLoader classLoader = SQLConnector.class.getClassLoader();
-            URL walletUrl = classLoader.getResource("wallet/Wallet_persona/");
+            URL walletUrl = classLoader.getResource("wallet/Wallet_persona");
 
             if (walletUrl == null) {
                 throw new RuntimeException("No se encontró la Wallet");
@@ -27,12 +27,16 @@ public class SQLConnector {
             String walletPath = new File(walletUrl.toURI()).getAbsolutePath();
             walletPath = walletPath.replace("\\", "/");
 
+
+            System.setProperty("oracle.net.tns_admin", walletPath);
+            System.setProperty("oracle.net.wallet_location", "(SOURCE=(METHOD=FILE)(METHOD_DATA=(DIRECTORY=" + walletPath + ")))");
+
             // 2. Intentar leer credenciales y nombre de BD desde el entorno
             String dbUser = System.getenv("DB_USER");
             String dbPass = System.getenv("DB_PASS");
             String dbName = System.getenv("DB_NAME");
 
-            // Si falta alguno en el entorno, buscamos en el archivo .properties
+
             if (dbUser == null || dbPass == null || dbName == null) {
                 System.err.println("Advertencia: Faltan variables de entorno de la BD. Buscando en credentials.properties...");
                 Properties creds = new Properties();
@@ -42,28 +46,28 @@ public class SQLConnector {
                     }
                     creds.load(is);
 
-                    // Si ya se habían leído del entorno, conservamos ese valor; si no, del archivo
                     if (dbUser == null) dbUser = creds.getProperty("db.user");
                     if (dbPass == null) dbPass = creds.getProperty("db.pass");
                     if (dbName == null) dbName = creds.getProperty("db.name");
                 }
             }
 
-            // Validar que finalmente tengamos el nombre de la BD
             if (dbName == null) {
                 throw new RuntimeException("El nombre de la base de datos (db.name / DB_NAME) no está configurado.");
             }
 
-            // Configuración de Hikari (incluye conf de conexion y pool)
             HikariConfig config = new HikariConfig();
             config.setDriverClassName("oracle.jdbc.OracleDriver");
 
-            // Concatenamos la variable dbName dinámicamente aquí:
-            config.setJdbcUrl("jdbc:oracle:thin:@" + dbName + "?TNS_ADMIN=" + walletPath);
 
-            // Asignar los valores dinámicos y seguros
+            config.setJdbcUrl("jdbc:oracle:thin:@" + dbName);
+
             config.setUsername(dbUser);
             config.setPassword(dbPass);
+
+
+            config.addDataSourceProperty("oracle.net.tns_admin", walletPath);
+            config.addDataSourceProperty("oracle.net.wallet_location", "(SOURCE=(METHOD=FILE)(METHOD_DATA=(DIRECTORY=" + walletPath + ")))");
 
             config.setMaximumPoolSize(10);
             config.setMinimumIdle(2);
